@@ -14,10 +14,13 @@ ENV_DIR = "VIDEO_SPEC_CHECK_DIR"
 
 
 def resolve_path(path: str) -> Path:
-    p = Path(path).expanduser()
-    base = os.environ.get(ENV_DIR, "").strip()
-    if not p.is_absolute() and base:
-        p = Path(base).expanduser() / p
+    try:
+        p = Path(path).expanduser()
+        base = os.environ.get(ENV_DIR, "").strip()
+        if not p.is_absolute() and base:
+            p = Path(base).expanduser() / p
+    except (RuntimeError, ValueError, OSError):  # e.g. "~unknownuser/a.mp4", NUL in the path
+        raise InvalidInput(f"Invalid file path: {path!r}") from None
     return p
 
 
@@ -48,9 +51,12 @@ def parse_ffmpeg_output(text: str) -> dict[str, Any]:
         m = re.search(r"Audio:\s*([\w\-]+)", audio)
         if m:
             f["audio_codec"] = m[1].lower()
-    m = re.search(r"rotation of\s*(-?[\d.]+)\s*degrees", text) or re.search(r"rotate\s*:\s*(-?\d+)", text)
+    m = re.search(r"rotation of\s*(-?\d+(?:\.\d+)?)\s*degrees", text) or re.search(r"rotate\s*:\s*(-?\d+)", text)
     if m:
-        f["rotation"] = int(round(float(m[1])))
+        try:
+            f["rotation"] = int(round(float(m[1])))
+        except (ValueError, OverflowError):  # absurdly long digit string: treat as no rotation info
+            pass
     return f
 
 

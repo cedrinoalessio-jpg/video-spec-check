@@ -56,3 +56,13 @@ def test_file_without_video(tmp_path):
     f.write_text("not a video", encoding="utf-8")
     with pytest.raises(InvalidInput, match="no video stream"):
         local_file.read_file(str(f))
+
+
+def test_unknown_user_in_path_is_invalid_input():
+    with pytest.raises(InvalidInput, match="Invalid file path"):
+        local_file.read_file("~no_such_user_xyz/a.mp4")
+
+
+def test_malformed_rotation_is_ignored_not_a_crash():
+    for text in ("rotation of . degrees", "rotation of 1.2.3 degrees", "rotation of " + "9" * 400 + " degrees"):
+        assert local_file.parse_ffmpeg_output(FFMPEG_OUTPUT + f"      displaymatrix: {text}\n")["rotation"] == 0
