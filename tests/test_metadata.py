@@ -117,3 +117,63 @@ def test_as_dict_is_json_ready():
     d = from_ffprobe(_fixture("landscape_h264")).as_dict()
     json.dumps(d)
     assert d["aspect_ratio"] == "16:9" and d["containers"][0] == "mov" and "size_mb" in d
+
+
+def _stream(**extra):
+    return {**VIDEO, **extra}
+
+
+@pytest.mark.parametrize("extra", [
+    {"tags": "x"},
+    {"side_data_list": "x"},
+    {"side_data_list": ["x", 5]},
+    {"disposition": 5},
+])
+def test_malformed_optional_stream_parts_are_ignored(extra):
+    info = from_ffprobe(_probe([_stream(**extra)]))
+    assert (info.video_codec, info.width, info.height, info.rotation) == ("h264", 1280, 720, 0)
+
+
+def test_unreadable_rotate_tag_is_invalid_input():
+    with pytest.raises(InvalidInput, match="rotation"):
+        from_ffprobe(_probe([_stream(tags={"rotate": "abc"})]))
+
+
+@pytest.mark.parametrize("data,words", [
+    ("[" * 100000, "not valid JSON"),
+    ('{"streams": "\ud800"}', "UTF-8"),
+    ("\ud800", "UTF-8"),
+    (_probe([_stream(codec_name=5)]), "must be text"),
+    (_probe([VIDEO], fmt={"format_name": "mov,mp4", "size": "1e400"}), "finite"),
+    (_probe([_stream(tags={"rotate": "1e400"})]), "finite"),
+])
+def test_hostile_ffprobe_input_is_invalid_input(data, words):
+    with pytest.raises(InvalidInput, match=words):
+        from_ffprobe(data)
+
+
+@pytest.mark.parametrize("rate", ["1e400", "1e9999999", "-30/1", "30/0", "abc", "30 fps", "0.0001/1"])
+def test_unreadable_frame_rate_is_unknown(rate):
+    info = from_ffprobe(_probe([_stream(avg_frame_rate=rate)]))
+    assert info.fps is None
+
+
+def test_out_of_range_frame_rate_falls_back_to_r_frame_rate():
+    info = from_ffprobe(_probe([_stream(avg_frame_rate="90000/1", r_frame_rate="30/1")]))
+    assert info.fps == 30.0
+
+
+def test_out_of_range_frame_rate_without_fallback_is_unknown():
+    info = from_ffprobe(_probe([_stream(avg_frame_rate="90000/1", r_frame_rate="90000/1")]))
+    assert info.fps is None
+
+
+def test_na_numeric_fields_are_unknown():
+    info = from_ffprobe(_probe([_stream(duration="N/A")],
+                               fmt={"format_name": "mov,mp4", "duration": "N/A", "size": "N/A"}))
+    assert info.duration_s is None and info.size_bytes is None and info.size_mb is None
+
+
+def test_na_format_duration_falls_back_to_stream_duration():
+    info = from_ffprobe(_probe([_stream(duration="4.5")], fmt={"format_name": "mov,mp4", "duration": "N/A"}))
+    assert info.duration_s == 4.5

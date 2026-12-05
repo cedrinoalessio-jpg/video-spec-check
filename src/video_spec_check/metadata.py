@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass
 from fractions import Fraction
 from math import gcd
@@ -12,6 +13,8 @@ FFPROBE_COMMAND = "ffprobe -v quiet -print_format json -show_format -show_stream
 MAX_FPS = 1000
 MAX_CODEC_CHARS = 64
 MAX_CONTAINER_CHARS = 200
+NOT_AVAILABLE = "N/A"  # ffprobe's literal for a value it could not measure
+_RATE_TEXT = re.compile(r"[0-9]+(?:\.[0-9]+)?(?:/[0-9]+)?")
 
 
 class InvalidInput(ValueError):
@@ -105,29 +108,62 @@ def from_fields(*, width: Any = None, height: Any = None, duration_s: Any = None
 
 
 def _rate(text: Any) -> float | None:
+    """A rate such as "30000/1001". Anything else (exponents, signs, junk) is unknown."""
+    if not isinstance(text, str) or not _RATE_TEXT.fullmatch(text):
+        return None
     try:
-        value = Fraction(str(text))
-    except (ValueError, ZeroDivisionError):
+        value = Fraction(text)
+    except (ValueError, ZeroDivisionError, OverflowError):
         return None
     return float(value) if value > 0 else None
 
 
+def _fps(video: dict[str, Any]) -> float | None:
+    """The first readable rate inside 0 < fps <= MAX_FPS; an out-of-range rate is unknown, not an error."""
+    for key in ("avg_frame_rate", "r_frame_rate"):
+        value = _rate(video.get(key))
+        if value is not None:
+            value = round(value, 3)
+            if 0 < value <= MAX_FPS:
+                return value
+    return None
+
+
+def _dicts(value: Any) -> list[dict[str, Any]]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
 def _rotation(stream: dict[str, Any]) -> float:
-    for item in stream.get("side_data_list") or []:
-        if isinstance(item, dict) and "rotation" in item:
+    for item in _dicts(stream.get("side_data_list")):
+        if "rotation" in item:
             return float(item["rotation"])
-    rotate = (stream.get("tags") or {}).get("rotate")
+    tags = stream.get("tags")
+    rotate = tags.get("rotate") if isinstance(tags, dict) else None
     return float(rotate) if rotate not in (None, "") else 0.0
+
+
+def _known(value: Any) -> Any:
+    """ffprobe writes "N/A" for a value it could not measure: that is unknown, not an error."""
+    return None if value == NOT_AVAILABLE else value
+
+
+def _is_cover_art(stream: dict[str, Any]) -> bool:
+    disposition = stream.get("disposition")
+    return isinstance(disposition, dict) and bool(disposition.get("attached_pic"))
 
 
 def from_ffprobe(data: str | dict[str, Any]) -> VideoInfo:
     if isinstance(data, str):
-        if len(data.encode("utf-8")) > MAX_FFPROBE_BYTES:
+        try:
+            size = len(data.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise InvalidInput("ffprobe_json contains characters that are not valid UTF-8 text.") from None
+        if size > MAX_FFPROBE_BYTES:
             raise InvalidInput("ffprobe_json is larger than 256 KB: pass only the output of "
                                f"{FFPROBE_COMMAND}")
         try:
             data = json.loads(data)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise InvalidInput(f"ffprobe_json is not valid JSON. Run: {FFPROBE_COMMAND} "
                                "and pass its output unchanged.") from None
     if not isinstance(data, dict):
@@ -136,8 +172,7 @@ def from_ffprobe(data: str | dict[str, Any]) -> VideoInfo:
     if not isinstance(streams, list):
         raise InvalidInput(f"ffprobe_json has no 'streams' list. Run: {FFPROBE_COMMAND}")
     streams = [s for s in streams if isinstance(s, dict)]
-    video = next((s for s in streams if s.get("codec_type") == "video"
-                  and not (s.get("disposition") or {}).get("attached_pic")), None)
+    video = next((s for s in streams if s.get("codec_type") == "video" and not _is_cover_art(s)), None)
     if video is None:
         raise InvalidInput("No video stream found in ffprobe_json (cover images are ignored).")
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
@@ -146,10 +181,12 @@ def from_ffprobe(data: str | dict[str, Any]) -> VideoInfo:
         rotation = _rotation(video)
     except (TypeError, ValueError):
         raise InvalidInput("ffprobe_json has an unreadable rotation value.") from None
+    duration = _known(fmt.get("duration"))
+    if duration is None:
+        duration = _known(video.get("duration"))
     return from_fields(
         width=video.get("width"), height=video.get("height"),
-        duration_s=fmt.get("duration") if fmt.get("duration") is not None else video.get("duration"),
-        fps=_rate(video.get("avg_frame_rate")) or _rate(video.get("r_frame_rate")),
+        duration_s=duration, fps=_fps(video),
         video_codec=video.get("codec_name"), audio_codec=(audio or {}).get("codec_name"),
-        container=fmt.get("format_name"), size_bytes=fmt.get("size"), rotation=rotation,
+        container=fmt.get("format_name"), size_bytes=_known(fmt.get("size")), rotation=rotation,
     )
