@@ -59,6 +59,8 @@ def _number(name: str, value: Any, *, integer: bool) -> float | int | None:
         raise InvalidInput(f"{name} must be a number, got {value!r}.")
     try:
         number = float(value)
+    except OverflowError:
+        raise InvalidInput(f"{name} is too large.") from None
     except (TypeError, ValueError):
         raise InvalidInput(f"{name} must be a number, got {value!r}.") from None
     if number != number or number in (float("inf"), float("-inf")):
@@ -113,9 +115,9 @@ def _rate(text: Any) -> float | None:
         return None
     try:
         value = Fraction(text)
+        return float(value) if value > 0 else None
     except (ValueError, ZeroDivisionError, OverflowError):
         return None
-    return float(value) if value > 0 else None
 
 
 def _fps(video: dict[str, Any]) -> float | None:
@@ -179,7 +181,7 @@ def from_ffprobe(data: str | dict[str, Any]) -> VideoInfo:
     fmt = data.get("format") if isinstance(data.get("format"), dict) else {}
     try:
         rotation = _rotation(video)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise InvalidInput("ffprobe_json has an unreadable rotation value.") from None
     duration = _known(fmt.get("duration"))
     if duration is None:

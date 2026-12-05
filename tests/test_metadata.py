@@ -177,3 +177,32 @@ def test_na_numeric_fields_are_unknown():
 def test_na_format_duration_falls_back_to_stream_duration():
     info = from_ffprobe(_probe([_stream(duration="4.5")], fmt={"format_name": "mov,mp4", "duration": "N/A"}))
     assert info.duration_s == 4.5
+
+
+BIG = 10 ** 400  # 401 digits: well under 256 KB, far beyond float range
+
+
+def test_400_digit_frame_rate_is_unknown():
+    info = from_ffprobe(json.dumps(_probe([_stream(avg_frame_rate="9" * 400)])))
+    assert info.fps is None
+
+
+def test_400_digit_rotation_is_invalid_input():
+    data = json.dumps(_probe([_stream(side_data_list=[{"rotation": BIG}])]))
+    with pytest.raises(InvalidInput, match="rotation"):
+        from_ffprobe(data)
+
+
+@pytest.mark.parametrize("data,field", [
+    (json.dumps(_probe([_stream(width=BIG)])), "width"),
+    (json.dumps(_probe([VIDEO], fmt={"format_name": "mov,mp4", "duration": BIG})), "duration_s"),
+    (json.dumps(_probe([VIDEO], fmt={"format_name": "mov,mp4", "size": BIG})), "size_bytes"),
+])
+def test_400_digit_number_in_ffprobe_is_invalid_input(data, field):
+    with pytest.raises(InvalidInput, match=field):
+        from_ffprobe(data)
+
+
+def test_400_digit_width_in_from_fields_is_invalid_input():
+    with pytest.raises(InvalidInput, match="width"):
+        from_fields(width=BIG, height=10)
