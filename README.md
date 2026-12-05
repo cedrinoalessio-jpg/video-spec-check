@@ -24,10 +24,10 @@ claude mcp add video-spec-check -- uvx video-spec-check
 | `check_file` | local | Like `check_metadata`, reading a file on your computer. |
 | `fix_command_for_file` | local | Like `fix_command_from_metadata`, reading a file on your computer. |
 
-The ffprobe command to run:
+The ffprobe command to run (it asks only for the technical fields the check reads: no file name, no location or other tags):
 
 ```bash
-ffprobe -v quiet -print_format json -show_format -show_streams clip.mp4
+ffprobe -v quiet -print_format json -show_entries format=format_name,duration,size:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,duration:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation clip.mp4
 ```
 
 Platforms: `tiktok`, `youtube_shorts`, `reels`, `instagram_feed`, `youtube`, `x` (aliases such as `shorts`, `instagram_reels`, `twitter` work too).

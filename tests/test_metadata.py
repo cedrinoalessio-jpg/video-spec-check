@@ -206,3 +206,91 @@ def test_400_digit_number_in_ffprobe_is_invalid_input(data, field):
 def test_400_digit_width_in_from_fields_is_invalid_input():
     with pytest.raises(InvalidInput, match="width"):
         from_fields(width=BIG, height=10)
+
+
+# --- The ffprobe command asks only for what from_ffprobe reads --------------------------------------
+
+import shutil
+import subprocess
+
+needs_ffmpeg = pytest.mark.skipif(not (shutil.which("ffprobe") and shutil.which("ffmpeg")),
+                                  reason="ffmpeg and ffprobe are not on PATH")
+
+
+def _make_video(path, *extra_out, extra_in=()):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=1",
+                    "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-c:a", "aac", "-shortest",
+                    *extra_out, str(path)], check=True)
+
+
+def _run_ffprobe(args, path):
+    out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", *args, str(path)],
+                         check=True, capture_output=True, text=True).stdout
+    return out
+
+
+def _reduced_args():
+    parts = FFPROBE_COMMAND.split()
+    assert parts[:6] == ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_entries"]
+    assert parts[-1] == "<file>" and len(parts) == 8
+    return ["-show_entries", parts[6]]
+
+
+def test_command_text_has_no_whole_section_flags():
+    assert "-show_format" not in FFPROBE_COMMAND and "-show_streams" not in FFPROBE_COMMAND
+    assert " " not in FFPROBE_COMMAND.split()[6]   # one argument, copy-pasteable unquoted
+
+
+@needs_ffmpeg
+def test_reduced_output_has_no_name_or_location_and_same_video_info(tmp_path):
+    secret = tmp_path / "private-person-name.mp4"
+    _make_video(secret, "-metadata", "location=+45.0+009.0/", "-metadata", "title=private title",
+                "-metadata:s:v", "handler_name=private handler", "-movflags", "use_metadata_tags+faststart")
+    full = _run_ffprobe(["-show_format", "-show_streams"], secret)
+    assert "private-person-name" in full and "+45.0000+009.0000/" in full   # the full output does leak them
+    reduced = _run_ffprobe(_reduced_args(), secret)
+    for leak in ("private-person-name", "+45.0", "009.0", "location", "private title", "private handler",
+                 "filename", "tags\": {\n                \"", str(tmp_path)):
+        assert leak not in reduced, leak
+    assert not any(s["tags"] for s in json.loads(reduced)["streams"]) and "tags" not in json.loads(reduced)["format"]
+    assert from_ffprobe(reduced) == from_ffprobe(full)
+    info = from_ffprobe(reduced)
+    assert (info.width, info.height, info.fps, info.video_codec, info.audio_codec) == (320, 240, 30.0, "h264", "aac")
+    assert info.duration_s == 1.0 and info.size_bytes == secret.stat().st_size and "mp4" in info.containers
+
+
+@needs_ffmpeg
+def test_reduced_output_keeps_rotation_from_display_matrix(tmp_path):
+    base, rotated = tmp_path / "base.mp4", tmp_path / "rotated.mp4"
+    _make_video(base)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(base), "-c", "copy",
+                    str(rotated)], check=True)
+    reduced, full = (_run_ffprobe(a, rotated) for a in (_reduced_args(), ["-show_format", "-show_streams"]))
+    assert from_ffprobe(reduced) == from_ffprobe(full)
+    info = from_ffprobe(reduced)
+    assert info.rotation in (90, 270) and (info.width, info.height) == (240, 320)
+
+
+@needs_ffmpeg
+def test_reduced_output_keeps_legacy_rotate_tag_but_no_other_tag(tmp_path):
+    base, legacy = tmp_path / "base.mp4", tmp_path / "legacy.nut"
+    _make_video(base)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(base), "-c", "copy", "-metadata:s:v", "rotate=90",
+                    "-metadata:s:v", "private=value", str(legacy)], check=True)
+    reduced, full = (_run_ffprobe(a, legacy) for a in (_reduced_args(), ["-show_format", "-show_streams"]))
+    assert "private" not in reduced and "legacy" not in reduced
+    assert from_ffprobe(reduced) == from_ffprobe(full)
+    assert from_ffprobe(reduced).rotation == 90
+
+
+@needs_ffmpeg
+def test_reduced_output_still_ignores_cover_art(tmp_path):
+    base, cover, tagged = tmp_path / "base.mp4", tmp_path / "cover.png", tmp_path / "with_cover.mp4"
+    _make_video(base)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(base), "-frames:v", "1", str(cover)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(cover), "-i", str(base), "-map", "0", "-map", "1",
+                    "-c:v:1", "copy", "-c:a", "copy", "-c:v:0", "png", "-disposition:v:0", "attached_pic",
+                    str(tagged)], check=True)
+    reduced, full = (_run_ffprobe(a, tagged) for a in (_reduced_args(), ["-show_format", "-show_streams"]))
+    assert '"attached_pic": 1' in reduced
+    assert from_ffprobe(reduced) == from_ffprobe(full)

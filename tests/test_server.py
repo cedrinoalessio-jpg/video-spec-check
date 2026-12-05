@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from video_spec_check.metadata import FFPROBE_COMMAND
 from video_spec_check.server import build_app
 
 FIX = Path(__file__).parent / "fixtures"
@@ -32,7 +33,7 @@ def test_tools_by_mode():
 
 def test_descriptions_are_english_and_mention_ffprobe():
     tools = {t.name: t for t in asyncio.run(build_app(hosted=True).list_tools())}
-    assert "ffprobe -v quiet -print_format json -show_format -show_streams" in tools["check_metadata"].description
+    assert FFPROBE_COMMAND in tools["check_metadata"].description
     assert "piattaforma" not in json.dumps([t.description for t in tools.values()])
 
 
@@ -172,3 +173,25 @@ def test_http_mode_serves_only_hosted_tools():
     finally:
         p.terminate()
         p.wait(timeout=10)
+
+
+def test_fix_command_does_not_claim_compliance_when_data_is_missing():
+    # Only the size is known: duration, fps, codecs, container and file size were not verified.
+    args = {"platform": "tiktok", "width": 1080, "height": 1920}
+    app = build_app(hosted=True)
+    checked = _call(app, "check_metadata", args)
+    r = _call(app, "fix_command_from_metadata", args)
+    assert checked["compliant"] is False and checked["not_verified"]
+    assert r["already_compliant"] is False
+    assert r["not_verified"] == checked["not_verified"]
+    assert not any("already compliant" in n for n in r["notes"])
+    assert "not be verified" in r["notes"][0]
+
+
+def test_fix_command_already_compliant_when_everything_was_verified():
+    probe = json.loads((FIX / "landscape_h264.json").read_text())
+    app = build_app(hosted=True)
+    assert _call(app, "check_metadata", {"platform": "youtube", "ffprobe_json": probe})["compliant"] is True
+    r = _call(app, "fix_command_from_metadata", {"platform": "youtube", "ffprobe_json": probe})
+    assert r["already_compliant"] is True and r["not_verified"] == []
+    assert r["notes"][0].startswith("The video is already compliant")

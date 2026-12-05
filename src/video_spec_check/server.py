@@ -18,7 +18,7 @@ NAME = "video-spec-check"
 MAX_INPUT_NAME = 255
 
 FIELDS_DOC = f"""
-        ffprobe_json: preferred. The full output of `{FFPROBE_COMMAND}`, as text or as a JSON object.
+        ffprobe_json: preferred. The output of `{FFPROBE_COMMAND}`, as text or as a JSON object.
             Run ffprobe on the user's machine and pass its output unchanged.
         width, height: size as stored in the file (as ffprobe reports it), in pixels.
         duration_s: duration in seconds.
@@ -54,14 +54,18 @@ def _info(ffprobe_json: Any, fields: dict[str, Any]) -> VideoInfo:
 def _fix_result(key: str, spec: dict[str, Any], extra: dict[str, Any], input_name: str,
                 info: VideoInfo | None) -> dict[str, Any]:
     result: dict[str, Any] = {"platform": key, **extra}
+    verdict = None
     if info is not None:
-        diff, _ = checks.differences(info, spec, key)
-        result["differences"] = diff
-        if not diff:
-            result["already_compliant"] = True
+        verdict = checks.check(info, key, spec)
+        result["differences"] = verdict["differences"]
+        result["not_verified"] = verdict["not_verified"]
+        result["already_compliant"] = verdict["compliant"]
     command, notes = fix.build_command(input_name, key, spec, info)
-    if result.get("already_compliant"):
+    if verdict is not None and verdict["compliant"]:
         notes.insert(0, "The video is already compliant: the command is only useful to re-encode it anyway.")
+    elif verdict is not None and verdict["not_verified"]:
+        notes.insert(0, "Some requirements could not be verified because data was missing (see not_verified): "
+                        "the video may or may not already be compliant.")
     result.update(command=command, notes=notes, executed=False)
     return result
 

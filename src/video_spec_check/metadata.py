@@ -9,7 +9,14 @@ from math import gcd
 from typing import Any
 
 MAX_FFPROBE_BYTES = 256 * 1024
-FFPROBE_COMMAND = "ffprobe -v quiet -print_format json -show_format -show_streams <file>"
+# Asks ffprobe only for the fields from_ffprobe reads, so the output carries no file name, no format tags
+# and no stream tags other than the legacy "rotate" (phone videos can hold a GPS location in their tags).
+FFPROBE_COMMAND = (
+    "ffprobe -v quiet -print_format json -show_entries "
+    "format=format_name,duration,size:"
+    "stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,duration:"
+    "stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation <file>"
+)
 MAX_FPS = 1000
 MAX_CODEC_CHARS = 64
 MAX_CONTAINER_CHARS = 200
