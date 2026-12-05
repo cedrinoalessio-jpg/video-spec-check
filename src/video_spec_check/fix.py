@@ -6,23 +6,44 @@ from pathlib import PurePath
 from typing import Any
 
 from .checks import RATIO_TOLERANCE, ratio_value
-from .metadata import VideoInfo
+from .metadata import InvalidInput, VideoInfo
 
 VIDEO_ENCODERS = {"h264": "libx264", "hevc": "libx265", "vp9": "libvpx-vp9", "av1": "libaom-av1"}
 AUDIO_ENCODERS = {"aac": "aac", "mp3": "libmp3lame", "opus": "libopus"}
 
+# The command is pasted into sh or cmd.exe, and no single escaping is safe for both.
+# So the input name is rejected unless it uses only these characters.
+_ALLOWED_NAME = re.compile(r"[\w .,/\\:+@#=~()\[\]-]+")
+# Left unquoted only when no shell would treat it specially. Backslash is not here,
+# so Windows paths always get double quotes.
+_PLAIN_WORD = re.compile(r"[\w./:+\-]+")
+
 
 def _quote(text: str) -> str:
-    if re.fullmatch(r"[\w./\:+\-]+", text):
+    if _PLAIN_WORD.fullmatch(text):
         return text
     return '"' + text.replace('"', '\\"') + '"'
+
+
+def _split_name(input_name: str) -> tuple[str, str]:
+    """Returns (folder part, file name), splitting on both / and \\ whatever the host OS is."""
+    if not _ALLOWED_NAME.fullmatch(input_name) or input_name.startswith("-") or input_name.endswith(("\\", "/")):
+        raise InvalidInput(
+            "input_name may only contain letters, digits, spaces and . , / \\ : + @ # = ~ ( ) [ ] - "
+            "and must be a file name (not starting with '-', not ending with a slash or backslash)."
+        )
+    cut = max(input_name.rfind("/"), input_name.rfind("\\")) + 1
+    folder, name = input_name[:cut], input_name[cut:]
+    if name in ("", ".", ".."):
+        raise InvalidInput("input_name must end with a file name, not '.' or '..'.")
+    return folder, name
 
 
 def build_command(input_name: str, key: str, spec: dict[str, Any], info: VideoInfo | None) -> tuple[str, list[str]]:
     notes: list[str] = []
     w, h = spec.get("width"), spec.get("height")
-    p = PurePath(input_name)
-    output = str(p.with_name(f"{p.stem}_{key}.mp4"))
+    folder, name = _split_name(input_name)
+    output = folder + f"{PurePath(name).stem}_{key}.mp4"
 
     filters = ["setsar=1"]
     if w and h:

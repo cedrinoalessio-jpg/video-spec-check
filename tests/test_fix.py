@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from video_spec_check.fix import build_command
-from video_spec_check.metadata import VideoInfo
+from video_spec_check.metadata import InvalidInput, VideoInfo
 from video_spec_check.specs import find_platform
 
 
@@ -63,3 +63,30 @@ def test_command_really_produces_a_compliant_file(tmp_path):
                            capture_output=True, text=True, check=True).stdout
     r = check(from_ffprobe(probe), "reels", _spec("reels"))
     assert r["compliant"] is True, r["differences"]
+
+
+def test_windows_path_is_double_quoted_and_output_keeps_folder():
+    cmd, _ = build_command("C:\\v\\clip.mp4", "reels", _spec("reels"), None)
+    assert '-i "C:\\v\\clip.mp4"' in cmd and cmd.endswith('"C:\\v\\clip_reels.mp4"')
+
+
+def test_normal_name_with_spaces_and_parentheses_works():
+    cmd, _ = build_command("my clip (1).mov", "reels", _spec("reels"), None)
+    assert '-i "my clip (1).mov"' in cmd and cmd.endswith('"my clip (1)_reels.mp4"')
+
+
+@pytest.mark.parametrize("hostile", [
+    "a$(id).mp4",
+    "a`id`.mp4",
+    "a%PATH%.mp4",
+    "a!b.mp4",
+    'a\\"&calc.mp4',
+    "x\\",
+    "-y",
+    ".",
+    "..",
+    "/",
+])
+def test_hostile_input_name_is_rejected(hostile):
+    with pytest.raises(InvalidInput, match="input_name"):
+        build_command(hostile, "reels", _spec("reels"), None)
