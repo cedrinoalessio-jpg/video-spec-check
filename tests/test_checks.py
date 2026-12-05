@@ -61,3 +61,8 @@ def test_missing_audio_is_fine():
 def test_missing_size_means_resolution_not_verified():
     r = check(VideoInfo(), "x", _spec("x"))
     assert r["not_verified"] == ["resolution", "duration", "fps", "video_codec", "container", "size"]
+
+
+def test_aspect_ratio_only_spec_does_not_pass_unverified_resolution():
+    r = check(VideoInfo(), "c", {"aspect_ratio": "9:16"})
+    assert r["compliant"] is False and "resolution" in r["not_verified"]

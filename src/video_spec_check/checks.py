@@ -38,7 +38,7 @@ def differences(info: VideoInfo, spec: dict[str, Any], key: str = "") -> tuple[l
             add("resolution", f"{w}x{h}", f"{spec['width']}x{spec['height']}",
                 f"Resolution {w}x{h} differs from the recommended {spec['width']}x{spec['height']}{where}.",
                 blocking=False)
-    elif spec.get("min_width") or spec.get("width"):
+    elif spec.get("min_width") or spec.get("width") or spec.get("aspect_ratio"):
         missing.append("resolution")
 
     d = info.duration_s
