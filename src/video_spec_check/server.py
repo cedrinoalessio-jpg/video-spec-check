@@ -218,6 +218,6 @@ def main(argv: list[str] | None = None) -> None:
     if a.http is None:
         build_app(hosted=False).run()
     else:
-        from . import correzione_proactor
-        correzione_proactor.applica()   # Windows + Python 3.12: a 10054 used to block shutdown
+        from . import proactor_fix
+        proactor_fix.apply()   # Windows + Python 3.12: a 10054 used to block shutdown
         build_app(hosted=True).run("streamable-http", host="127.0.0.1", port=a.http, streamable_http_path="/mcp")

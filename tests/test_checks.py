@@ -21,7 +21,17 @@ def test_landscape_low_fps_wrong_codec_for_shorts():
     fields = {d["field"] for d in diff}
     assert {"aspect_ratio", "resolution", "fps", "video_codec"} <= fields and missing == []
     res = next(d for d in diff if d["field"] == "resolution")
-    assert res["blocking"] is True and res["message"] == "Resolution 320x240 is below the minimum 720x1280 for youtube_shorts."
+    assert res["blocking"] is True and res["message"] == ("Resolution 320x240 is too small for youtube_shorts: width 320 px "
+                                                    "(minimum 720) and height 240 px (minimum 1280).")
+
+
+def test_resolution_message_names_only_the_short_side():
+    # 1920x1080 is wider than 720 but not tall enough: the message must say it is the height.
+    info = VideoInfo(1920, 1080, 0, 30.0, 30.0, "h264", "aac", ("mp4",), 1000)
+    diff, _ = differences(info, _spec("youtube_shorts"), "youtube_shorts")
+    res = next(d for d in diff if d["field"] == "resolution")
+    assert res["message"] == "Resolution 1920x1080 is too small for youtube_shorts: height 1080 px (minimum 1280)."
+    assert res["required"] == "at least 720x1280 (width x height)"
 
 
 def test_recommended_resolution_is_only_advice():

@@ -10,9 +10,13 @@ Requirements are indicative, collected from the platforms' public guides: check 
 
 **Local** (free, stdio): also reads video files directly, with the ffmpeg bundled in `imageio-ffmpeg`.
 
+The package is not on PyPI yet, so install it from a copy of this repository (requires [uv](https://docs.astral.sh/uv/)):
+
 ```bash
-claude mcp add video-spec-check -- uvx video-spec-check
+claude mcp add video-spec-check -- uv run --directory /path/to/video-spec-check video-spec-check
 ```
+
+Once it is published on PyPI the command will become `claude mcp add video-spec-check -- uvx video-spec-check`.
 
 ## Tools
 

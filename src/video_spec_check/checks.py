@@ -32,8 +32,13 @@ def differences(info: VideoInfo, spec: dict[str, Any], key: str = "") -> tuple[l
                     f"Aspect ratio {info.aspect_ratio} instead of {spec['aspect_ratio']}{where}.")
         wmin, hmin = spec.get("min_width"), spec.get("min_height")
         if wmin and hmin and (w < wmin or h < hmin):
-            add("resolution", f"{w}x{h}", f"at least {wmin}x{hmin}",
-                f"Resolution {w}x{h} is below the minimum {wmin}x{hmin}{where}.")
+            short = []
+            if w < wmin:
+                short.append(f"width {w} px (minimum {wmin})")
+            if h < hmin:
+                short.append(f"height {h} px (minimum {hmin})")
+            add("resolution", f"{w}x{h}", f"at least {wmin}x{hmin} (width x height)",
+                f"Resolution {w}x{h} is too small{where}: {' and '.join(short)}.")
         elif spec.get("width") and spec.get("height") and (w, h) != (spec["width"], spec["height"]):
             add("resolution", f"{w}x{h}", f"{spec['width']}x{spec['height']}",
                 f"Resolution {w}x{h} differs from the recommended {spec['width']}x{spec['height']}{where}.",
