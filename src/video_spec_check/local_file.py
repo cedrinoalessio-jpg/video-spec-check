@@ -66,6 +66,10 @@ def read_file(path: str) -> tuple[VideoInfo, Path]:
         raise InvalidInput(f"File not found: {p}")
     try:
         import imageio_ffmpeg
+    except ImportError:
+        raise InvalidInput("Reading files needs the 'local' extra: install video-spec-check[local] "
+                           "(it brings the bundled ffmpeg).") from None
+    try:
         exe = imageio_ffmpeg.get_ffmpeg_exe()
     except Exception as e:  # imageio-ffmpeg without a binary for this platform
         raise InvalidInput(f"ffmpeg is not available ({e}). Set IMAGEIO_FFMPEG_EXE to the path of ffmpeg.") from None

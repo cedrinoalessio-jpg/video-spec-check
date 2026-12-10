@@ -857,20 +857,29 @@ name = "video-spec-check"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "imageio-ffmpeg" },
     { name = "mcp" },
+]
+
+[package.optional-dependencies]
+local = [
+    { name = "imageio-ffmpeg" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "imageio-ffmpeg" },
     { name = "pytest" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "imageio-ffmpeg" },
+    { name = "imageio-ffmpeg", marker = "extra == 'local'" },
     { name = "mcp", specifier = ">=2.3,<3" },
 ]
+provides-extras = ["local"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]
+dev = [
+    { name = "imageio-ffmpeg" },
+    { name = "pytest", specifier = ">=8" },
+]

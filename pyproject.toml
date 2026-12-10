@@ -7,14 +7,18 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
   "mcp>=2.3,<3",
-  "imageio-ffmpeg",
 ]
+
+[project.optional-dependencies]
+# Only the local mode reads video files (with the ffmpeg bundled in imageio-ffmpeg, ~65 MB): the hosted server
+# never needs it and does not install it.
+local = ["imageio-ffmpeg"]
 
 [project.scripts]
 video-spec-check = "video_spec_check.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "imageio-ffmpeg"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

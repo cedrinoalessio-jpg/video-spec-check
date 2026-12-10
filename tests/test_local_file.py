@@ -66,3 +66,22 @@ def test_unknown_user_in_path_is_invalid_input():
 def test_malformed_rotation_is_ignored_not_a_crash():
     for text in ("rotation of . degrees", "rotation of 1.2.3 degrees", "rotation of " + "9" * 400 + " degrees"):
         assert local_file.parse_ffmpeg_output(FFMPEG_OUTPUT + f"      displaymatrix: {text}\n")["rotation"] == 0
+
+
+def test_without_the_local_extra_the_error_says_what_to_install(tmp_path, monkeypatch):
+    import builtins
+
+    import pytest
+
+    from video_spec_check.metadata import InvalidInput
+    f = tmp_path / "clip.mp4"
+    f.write_bytes(b"x")
+    real_import = builtins.__import__
+
+    def no_imageio(name, *a, **k):
+        if name == "imageio_ffmpeg":
+            raise ImportError(name)
+        return real_import(name, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", no_imageio)
+    with pytest.raises(InvalidInput, match="'local' extra"):
+        local_file.read_file(str(f))

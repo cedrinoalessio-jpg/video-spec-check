@@ -10,15 +10,15 @@ Requirements are indicative, collected from the platforms' public guides: check 
 
 To run the hosted mode yourself behind a gateway: `video-spec-check --http PORT` (HTTP on 127.0.0.1:PORT/mcp) or `video-spec-check --uds PATH` (the same HTTP app on a Unix socket; Linux/macOS only).
 
-**Local** (free, stdio): also reads video files directly, with the ffmpeg bundled in `imageio-ffmpeg`.
+**Local** (free, stdio): also reads video files directly, with the ffmpeg bundled in `imageio-ffmpeg` (the `local` extra; the hosted mode does not install it).
 
 The package is not on PyPI yet, so install it from a copy of this repository (requires [uv](https://docs.astral.sh/uv/)):
 
 ```bash
-claude mcp add video-spec-check -- uv run --directory /path/to/video-spec-check video-spec-check
+claude mcp add video-spec-check -- uv run --directory /path/to/video-spec-check --extra local video-spec-check
 ```
 
-Once it is published on PyPI the command will become `claude mcp add video-spec-check -- uvx video-spec-check`.
+Once it is published on PyPI the command will become `claude mcp add video-spec-check -- uvx --from "video-spec-check[local]" video-spec-check`.
 
 ## Tools
 
