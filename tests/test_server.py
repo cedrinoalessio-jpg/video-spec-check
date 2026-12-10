@@ -195,3 +195,92 @@ def test_fix_command_already_compliant_when_everything_was_verified():
     r = _call(app, "fix_command_from_metadata", {"platform": "youtube", "ffprobe_json": probe})
     assert r["already_compliant"] is True and r["not_verified"] == []
     assert r["notes"][0].startswith("The video is already compliant")
+
+
+# --- --uds: the hosted app on a Unix socket ----------------------------------------------------------------------
+
+needs_af_unix = pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="no Unix domain sockets (Windows)")
+
+
+def test_uds_and_http_are_mutually_exclusive():
+    from video_spec_check.server import main
+    with pytest.raises(SystemExit) as e:
+        main(["--http", "8000", "--uds", "x.sock"])
+    assert e.value.code == 2
+
+
+@pytest.mark.skipif(hasattr(socket, "AF_UNIX"), reason="Unix domain sockets are available here")
+def test_uds_without_af_unix_fails_clearly():
+    from video_spec_check.server import main
+    with pytest.raises(SystemExit) as e:
+        main(["--uds", "x.sock"])
+    assert "Unix domain sockets" in str(e.value.code)
+
+
+def _short_dir():
+    import tempfile
+    return Path(tempfile.mkdtemp(prefix="vsc"))       # socket paths are limited to ~100 characters
+
+
+@needs_af_unix
+def test_uds_refuses_to_remove_a_regular_file():
+    from video_spec_check.server import _remove_stale_socket
+    f = _short_dir() / "not-a-socket"
+    f.write_text("keep me")
+    with pytest.raises(SystemExit, match="not a socket"):
+        _remove_stale_socket(str(f))
+    assert f.read_text() == "keep me"
+
+
+@needs_af_unix
+def test_uds_refuses_to_steal_a_live_socket():
+    from video_spec_check.server import _remove_stale_socket
+    path = str(_short_dir() / "live.sock")
+    with socket.socket(socket.AF_UNIX) as s:
+        s.bind(path)
+        s.listen(1)
+        with pytest.raises(SystemExit, match="already listening"):
+            _remove_stale_socket(path)
+
+
+@needs_af_unix
+def test_uds_mode_removes_stale_socket_and_serves_hosted_tools():
+    import httpx2 as httpx
+
+    path = _short_dir() / "vsc.sock"
+    stale = socket.socket(socket.AF_UNIX)
+    stale.bind(str(path))
+    stale.close()                                   # the file stays, nobody listens: a stale socket
+    p = subprocess.Popen([sys.executable, "-m", "video_spec_check", "--uds", str(path)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+         "MCP-Protocol-Version": "2025-06-18"}
+
+    def post(client, body, session=None, **extra):
+        r = client.post("http://localhost/mcp", json=body, headers={**h, **({"Mcp-Session-Id": session} if session else {}),
+                                                                     **extra})
+        data = [l[5:].strip() for l in r.text.splitlines() if l.startswith("data:")]
+        return r, (json.loads(data[-1]) if data else None)
+    try:
+        with httpx.Client(transport=httpx.HTTPTransport(uds=str(path)), timeout=10) as c:
+            init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
+            for _ in range(100):
+                try:
+                    r, body = post(c, init)
+                    break
+                except httpx.TransportError:
+                    time.sleep(0.1)
+            else:
+                pytest.fail("the server did not start")
+            assert body["result"]["serverInfo"]["name"] == "video-spec-check"
+            sid = r.headers["mcp-session-id"]
+            post(c, {"jsonrpc": "2.0", "method": "notifications/initialized"}, sid)
+            _, tools = post(c, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, sid)
+            assert {t["name"] for t in tools["result"]["tools"]} == HOSTED_TOOLS
+            # the DNS rebinding check is still on: a foreign Host is refused
+            r, _ = post(c, init, Host="evil.example")
+            assert r.status_code >= 400
+    finally:
+        p.terminate()
+        p.wait(timeout=10)

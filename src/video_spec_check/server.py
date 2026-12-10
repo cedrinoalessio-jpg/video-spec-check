@@ -2,7 +2,7 @@
 
 Two modes from one package:
 - local (stdio, default): all tools, including those that read a video file on this computer;
-- hosted (--http PORT, behind the Greentech gateway): only the tools that work on the video's data.
+- hosted (--http PORT or --uds PATH, behind the Greentech gateway): only the tools that work on the video's data.
   The module that opens files is never imported in this mode.
 """
 from __future__ import annotations
@@ -208,14 +208,63 @@ def build_app(hosted: bool) -> MCPServer:
     return app
 
 
+# Over a Unix socket the Host header is whatever the client puts in the URL: the gateway uses http://localhost/mcp.
+# The DNS rebinding check stays on (a browser page cannot reach a Unix socket anyway, but it costs nothing).
+UDS_ALLOWED_HOSTS = ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*"]
+UDS_ALLOWED_ORIGINS = ["http://localhost", "http://localhost:*", "http://127.0.0.1", "http://127.0.0.1:*"]
+
+
+def _remove_stale_socket(path: str) -> None:
+    """Removes a socket left behind by a previous run. Refuses to touch anything that is not a socket, or a socket
+    that still has a live server behind it."""
+    import os
+    import socket
+    import stat
+
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return
+    if not stat.S_ISSOCK(mode):
+        raise SystemExit(f"{NAME}: {path} exists and is not a socket: not removing it")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.connect(path)
+        except OSError:
+            os.unlink(path)       # nobody listening: stale
+            return
+    raise SystemExit(f"{NAME}: another server is already listening on {path}")
+
+
+def serve_uds(path: str) -> None:
+    """Hosted mode over a Unix socket: same app and path (/mcp) as --http, no TCP port."""
+    import socket
+
+    if not hasattr(socket, "AF_UNIX"):
+        raise SystemExit(f"{NAME}: --uds needs Unix domain sockets, which this system does not provide")
+    import uvicorn
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    _remove_stale_socket(path)
+    security = TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=UDS_ALLOWED_HOSTS,
+                                         allowed_origins=UDS_ALLOWED_ORIGINS)
+    app = build_app(hosted=True).streamable_http_app(streamable_http_path="/mcp", transport_security=security)
+    uvicorn.run(app, uds=path, log_level="info")
+
+
 def main(argv: list[str] | None = None) -> None:
-    """No arguments: stdio (client on the same computer). With --http PORT: HTTP on 127.0.0.1, behind the gateway."""
+    """No arguments: stdio (client on the same computer). With --http PORT: HTTP on 127.0.0.1, behind the gateway.
+    With --uds PATH: the same HTTP app on a Unix socket (servers where localhost ports are shared with others)."""
     import argparse
 
     ap = argparse.ArgumentParser(prog=NAME)
-    ap.add_argument("--http", type=int, metavar="PORT", help="serve over HTTP on 127.0.0.1:PORT/mcp (hosted mode)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--http", type=int, metavar="PORT", help="serve over HTTP on 127.0.0.1:PORT/mcp (hosted mode)")
+    mode.add_argument("--uds", metavar="PATH", help="serve over HTTP on the Unix socket PATH, path /mcp (hosted mode)")
     a = ap.parse_args(argv)
-    if a.http is None:
+    if a.uds is not None:
+        serve_uds(a.uds)
+    elif a.http is None:
         build_app(hosted=False).run()
     else:
         from . import proactor_fix
