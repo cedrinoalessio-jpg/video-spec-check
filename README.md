@@ -6,19 +6,17 @@ Requirements are indicative, collected from the platforms' public guides: check 
 
 ## Two ways to use it
 
-**Hosted** (no install): your agent runs `ffprobe` on the video and sends us only its output — the video never leaves your computer. See the product page for your API key and the `claude mcp add` command.
+**Hosted** (no install): your agent runs `ffprobe` on the video and sends us only its output — the video never leaves your computer. See the [product page](https://grinchdevil86.alwaysdata.net/products/video-spec-check) for your API key and the `claude mcp add` command.
 
 To run the hosted mode yourself behind a gateway: `video-spec-check --http PORT` (HTTP on 127.0.0.1:PORT/mcp) or `video-spec-check --uds PATH` (the same HTTP app on a Unix socket; Linux/macOS only).
 
 **Local** (free, stdio): also reads video files directly, with the ffmpeg bundled in `imageio-ffmpeg` (the `local` extra; the hosted mode does not install it).
 
-The package is not on PyPI yet, so install it from a copy of this repository (requires [uv](https://docs.astral.sh/uv/)):
+Install it from PyPI with [uv](https://docs.astral.sh/uv/) — in Claude Code:
 
 ```bash
-claude mcp add video-spec-check -- uv run --directory /path/to/video-spec-check --extra local video-spec-check
+claude mcp add video-spec-check -- uvx --from "video-spec-check[local]" video-spec-check
 ```
-
-Once it is published on PyPI the command will become `claude mcp add video-spec-check -- uvx --from "video-spec-check[local]" video-spec-check`.
 
 ## Tools
 
@@ -46,3 +44,5 @@ Platforms: `tiktok`, `youtube_shorts`, `reels`, `instagram_feed`, `youtube`, `x`
 ## License
 
 MIT
+
+<!-- mcp-name: io.github.cedrinoalessio-jpg/video-spec-check -->

@@ -9,6 +9,11 @@ dependencies = [
   "mcp>=2.3,<3",
 ]
 
+[project.urls]
+Homepage = "https://grinchdevil86.alwaysdata.net/products/video-spec-check"
+Source = "https://github.com/cedrinoalessio-jpg/video-spec-check"
+Issues = "https://github.com/cedrinoalessio-jpg/video-spec-check/issues"
+
 [project.optional-dependencies]
 # Only the local mode reads video files (with the ffmpeg bundled in imageio-ffmpeg, ~65 MB): the hosted server
 # never needs it and does not install it.
