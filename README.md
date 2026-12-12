@@ -10,7 +10,7 @@ Requirements are indicative, collected from the platforms' public guides: check 
 
 To run the hosted mode yourself behind a gateway: `video-spec-check --http PORT` (HTTP on 127.0.0.1:PORT/mcp) or `video-spec-check --uds PATH` (the same HTTP app on a Unix socket; Linux/macOS only).
 
-**Local** (free, stdio): also reads video files directly, with the ffmpeg bundled in `imageio-ffmpeg` (the `local` extra; the hosted mode does not install it).
+**Local** (free, stdio): also reads video files directly, with the ffmpeg bundled in `imageio-ffmpeg` (the `local` extra; the hosted mode does not install it). Without the extra (for example when installed from the MCP registry) it uses `ffmpeg` from your PATH; if there is none, the file tools say so and the metadata tools keep working.
 
 Install it from PyPI with [uv](https://docs.astral.sh/uv/) — in Claude Code:
 

@@ -30,7 +30,11 @@ def test_resolution_message_names_only_the_short_side():
     info = VideoInfo(1920, 1080, 0, 30.0, 30.0, "h264", "aac", ("mp4",), 1000)
     diff, _ = differences(info, _spec("youtube_shorts"), "youtube_shorts")
     res = next(d for d in diff if d["field"] == "resolution")
-    assert res["message"] == "Resolution 1920x1080 is too small for youtube_shorts: height 1080 px (minimum 1280)."
+    # ...and that the pixels are there: the problem is the orientation, not the size.
+    assert res["message"] == ("Resolution 1920x1080 does not fit the vertical format for youtube_shorts: "
+                              "height 1080 px (minimum 1280). The video is landscape: rotate or crop it "
+                              "(see aspect_ratio).")
+    assert res["blocking"] is True
     assert res["required"] == "at least 720x1280 (width x height)"
 
 

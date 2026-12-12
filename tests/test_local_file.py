@@ -83,5 +83,19 @@ def test_without_the_local_extra_the_error_says_what_to_install(tmp_path, monkey
             raise ImportError(name)
         return real_import(name, *a, **k)
     monkeypatch.setattr(builtins, "__import__", no_imageio)
-    with pytest.raises(InvalidInput, match="'local' extra"):
+    monkeypatch.setattr(local_file.shutil, "which", lambda name: None)
+    with pytest.raises(InvalidInput, match="needs ffmpeg.*\[local\]"):
         local_file.read_file(str(f))
+
+
+def test_without_extra_uses_ffmpeg_on_path(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def no_imageio(name, *a, **k):
+        if name == "imageio_ffmpeg":
+            raise ImportError(name)
+        return real_import(name, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", no_imageio)
+    monkeypatch.setattr(local_file.shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    assert local_file.find_ffmpeg() == "/usr/bin/ffmpeg"

@@ -37,8 +37,14 @@ def differences(info: VideoInfo, spec: dict[str, Any], key: str = "") -> tuple[l
                 short.append(f"width {w} px (minimum {wmin})")
             if h < hmin:
                 short.append(f"height {h} px (minimum {hmin})")
-            add("resolution", f"{w}x{h}", f"at least {wmin}x{hmin} (width x height)",
-                f"Resolution {w}x{h} is too small{where}: {' and '.join(short)}.")
+            if w != h and wmin != hmin and (w > h) != (wmin > hmin) and h >= wmin and w >= hmin:
+                # e.g. 1920x1080 for a 9:16 platform: the pixels are there, the orientation is wrong
+                shape, wanted = ("landscape", "vertical") if w > h else ("vertical", "landscape")
+                msg = (f"Resolution {w}x{h} does not fit the {wanted} format{where}: {' and '.join(short)}. "
+                       f"The video is {shape}: rotate or crop it (see aspect_ratio).")
+            else:
+                msg = f"Resolution {w}x{h} is too small{where}: {' and '.join(short)}."
+            add("resolution", f"{w}x{h}", f"at least {wmin}x{hmin} (width x height)", msg)
         elif spec.get("width") and spec.get("height") and (w, h) != (spec["width"], spec["height"]):
             add("resolution", f"{w}x{h}", f"{spec['width']}x{spec['height']}",
                 f"Resolution {w}x{h} differs from the recommended {spec['width']}x{spec['height']}{where}.",

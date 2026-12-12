@@ -195,7 +195,7 @@ def build_app(hosted: bool) -> MCPServer:
             except InvalidInput as e:
                 try:
                     return {**_fix_result(key, spec, extra, path, None),
-                            "warning": f"{e}. Generic command, computed without reading the file."}
+                            "warning": f"{str(e).rstrip('.')}. Generic command, computed without reading the file."}
                 except InvalidInput as bad_name:
                     return {"error": f"{e}. {bad_name}"}
             try:

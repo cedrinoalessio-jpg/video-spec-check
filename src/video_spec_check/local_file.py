@@ -1,9 +1,10 @@
-"""Local mode only: reads a video file from this computer with the ffmpeg bundled in imageio-ffmpeg.
+"""Local mode only: reads a video file from this computer with ffmpeg (bundled in imageio-ffmpeg, or on PATH).
 The hosted server never imports this module."""
 from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -60,19 +61,30 @@ def parse_ffmpeg_output(text: str) -> dict[str, Any]:
     return f
 
 
+def find_ffmpeg() -> str:
+    """The ffmpeg bundled in imageio-ffmpeg (the 'local' extra) if installed, else ffmpeg on PATH.
+    A plain install (for example from the MCP registry, without the extra) works when ffmpeg is on PATH."""
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        imageio_ffmpeg = None
+    if imageio_ffmpeg is not None:
+        try:
+            return imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:  # imageio-ffmpeg without a binary for this platform: try PATH
+            pass
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    raise InvalidInput("Reading files needs ffmpeg: install ffmpeg on PATH, or install video-spec-check[local] "
+                       "(it brings a bundled ffmpeg).")
+
+
 def read_file(path: str) -> tuple[VideoInfo, Path]:
     p = resolve_path(path)
     if not p.is_file():
         raise InvalidInput(f"File not found: {p}")
-    try:
-        import imageio_ffmpeg
-    except ImportError:
-        raise InvalidInput("Reading files needs the 'local' extra: install video-spec-check[local] "
-                           "(it brings the bundled ffmpeg).") from None
-    try:
-        exe = imageio_ffmpeg.get_ffmpeg_exe()
-    except Exception as e:  # imageio-ffmpeg without a binary for this platform
-        raise InvalidInput(f"ffmpeg is not available ({e}). Set IMAGEIO_FFMPEG_EXE to the path of ffmpeg.") from None
+    exe = find_ffmpeg()
     try:
         r = subprocess.run([exe, "-hide_banner", "-i", str(p)], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=60)

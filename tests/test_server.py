@@ -129,6 +129,7 @@ def test_local_tools(tmp_path):
     assert "differences" not in _call(app, "check_file", {"path": str(v)})
     r = _call(app, "fix_command_for_file", {"path": "missing.mp4", "platform": "reels"})
     assert "warning" in r and r["command"].startswith("ffmpeg -i missing.mp4") and r["executed"] is False
+    assert ".." not in r["warning"]
     assert not (tmp_path / "v_reels.mp4").exists()
 
 
