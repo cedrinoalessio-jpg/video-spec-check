@@ -1,6 +1,6 @@
 [project]
 name = "video-spec-check"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server that checks whether a video meets a platform's requirements (TikTok, Reels, Shorts, YouTube, X): resolution, aspect ratio, duration, fps, codecs, size. Lists what is off and proposes the ffmpeg command to fix it."
 readme = "README.md"
 license = "MIT"
